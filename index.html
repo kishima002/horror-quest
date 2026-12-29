@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#090a0f" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Корпус №4</title>
+  <style>
+    :root {
+      --bg: #090a0f;
+      --panel: #11131b;
+      --bubble: #171a24;
+      --user: #24344d;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #e7eaf0;
+      --muted: #8b92a5;
+      --accent: #e11d48;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      max-width: 680px;
+      margin: 0 auto;
+      position: relative;
+      background: var(--bg);
+    }
+    .scene-bg {
+      position: fixed;
+      inset: 0;
+      background-size: cover;
+      background-position: center;
+      opacity: 0.16;
+      filter: blur(2px) saturate(0.5);
+      pointer-events: none;
+      transition: opacity 0.4s ease;
+    }
+    header {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      background: rgba(17, 19, 27, 0.92);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+    }
+    .head-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .icon-btn {
+      width: 36px; height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.04);
+      color: var(--text);
+      font-size: 16px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .title-wrap { min-width: 0; }
+    .title { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sub { font-size: 12px; color: var(--muted); }
+    .feed {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .sys {
+      align-self: center;
+      font-size: 12px;
+      color: var(--muted);
+      background: rgba(255,255,255,0.04);
+      padding: 5px 10px;
+      border-radius: 999px;
+      text-align: center;
+    }
+    .row { display: flex; align-items: flex-end; gap: 8px; max-width: 88%; }
+    .row.me { align-self: flex-end; flex-direction: row-reverse; }
+    .avatar {
+      width: 32px; height: 32px;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      flex-shrink: 0;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: #1f2433;
+      color: #dce2f2;
+    }
+    .avatar.author {
+      background: #000000;
+      border-color: rgba(255,255,255,0.18);
+      color: transparent;
+    }
+    .bubble {
+      background: var(--bubble);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 9px 12px;
+      font-size: 14px;
+      line-height: 1.42;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .row.me .bubble { background: var(--user); }
+    .row.author .bubble {
+      background: #0e1016;
+      border-color: rgba(255,255,255,0.12);
+      color: #cfd5e3;
+      font-style: italic;
+    }
+    .name { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+    .meta { font-size: 10px; color: var(--muted); margin-top: 4px; text-align: right; }
+    .composer {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      gap: 8px;
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+      background: rgba(17, 19, 27, 0.96);
+      border-top: 1px solid var(--border);
+    }
+    input, textarea {
+      width: 100%;
+      background: #0d0f16;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 14px;
+      outline: none;
+    }
+    .send {
+      width: 44px;
+      border-radius: 12px;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      font-size: 16px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .drawer, .modal {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      background: rgba(0,0,0,0.72);
+      display: none;
+      align-items: stretch;
+      justify-content: flex-start;
+    }
+    .drawer.open, .modal.open { display: flex; }
+    .modal.open { align-items: center; justify-content: center; padding: 16px; }
+    .drawer-panel, .modal-panel {
+      width: min(340px, 86vw);
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .modal-panel {
+      width: min(440px, 100%);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+    }
+    .archive-item {
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.03);
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .btn {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn.primary { background: var(--accent); border-color: transparent; }
+    .row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="scene-bg" id="sceneBg"></div>
+  <div class="app">
+    <header>
+      <div class="head-left">
+        <button class="icon-btn" id="openArchive" title="Архив">☰</button>
+        <div class="title-wrap">
+          <div class="title" id="locTitle">Корпус №4 • Коридор</div>
+          <div class="sub" id="epMeta">Эпизод 1 • /next для новой части</div>
+        </div>
+      </div>
+      <button class="icon-btn" id="openSettings" title="Настройки">⚙</button>
+    </header>
+
+    <main class="feed" id="feed"></main>
+
+    <form class="composer" id="form">
+      <input id="input" autocomplete="off" placeholder="Напиши или /next..." />
+      <button class="send" type="submit">➤</button>
+    </form>
+  </div>
+
+  <div class="drawer" id="drawer">
+    <div class="drawer-panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>Архив локаций</strong>
+        <button class="btn" id="closeArchive">✕</button>
+      </div>
+      <div id="archiveList" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="settingsModal">
+    <div class="modal-panel">
+      <strong>Настройки</strong>
+      <label style="font-size:12px;color:var(--muted);">Gemini API Key (опционально)</label>
+      <input id="apiKeyInput" type="password" placeholder="AIza..." />
+      <label style="font-size:12px;color:var(--muted);">Модель</label>
+      <input id="modelInput" value="gemini-3-flash-preview" />
+      <div class="row-actions">
+        <button class="btn primary" id="saveSettings">Сохранить</button>
+        <button class="btn" id="exportSave">Экспорт сейва</button>
+        <button class="btn" id="resetSave">Сброс</button>
+        <button class="btn" id="closeSettings">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "horror_quest_v2_state";
+    const LOCATIONS = {
+      corridor: {
+        title: "Корпус №4 • Коридор",
+        bg: "https://images.unsplash.com/photo-1519608487953-e999c86e7455?auto=format&fit=crop&w=1000&q=60"
+      },
+      basement: {
+        title: "Корпус №4 • Подвал",
+        bg: "https://images.unsplash.com/photo-1505635552518-3448ff116af3?auto=format&fit=crop&w=1000&q=60"
+      }
+    };
+
+    const defaultState = () => ({
+      episode: 1,
+      turn: 0,
+      location: "corridor",
+      endedEpisode: false,
+      apiKey: "",
+      model: "gemini-3-flash-preview",
+      castSecret: "",
+      messages: [
+        { kind: "sys", text: "Связь нестабильна • локальный тред", time: nowTime() },
+        { kind: "author", text: "Второй этаж тонет в сырости. Где-то выше тихо щёлкает замок, но никто не признаётся, кто пошёл проверять.", time: nowTime() },
+        { kind: "char", sender: "Катя", text: "э слышите? у меня связь отвалилась на секунду", time: nowTime() }
+      ],
+      archive: []
+    });
+
+    let state = loadState();
+
+    function nowTime() {
+      const d = new Date();
+      return d.toTimeString().slice(0, 5);
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? { ...defaultState(), ...JSON.parse(raw) } : defaultState();
+      } catch {
+        return defaultState();
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function moveLocation(nextLoc) {
+      if (state.location === nextLoc) return;
+      state.archive.unshift({
+        id: Date.now(),
+        title: `${LOCATIONS[state.location].title} (эп. ${state.episode})`,
+        messages: state.messages.slice(-25)
+      });
+      state.location = nextLoc;
+      state.messages = [
+        { kind: "sys", text: `Новая локация: ${LOCATIONS[nextLoc].title}`, time: nowTime() }
+      ];
+    }
+
+    function render() {
+      const loc = LOCATIONS[state.location] || LOCATIONS.corridor;
+      document.getElementById("locTitle").textContent = loc.title;
+      document.getElementById("epMeta").textContent = `Эпизод ${state.episode} • ход ${state.turn} • /next`;
+      document.getElementById("sceneBg").style.backgroundImage = `url("${loc.bg}")`;
+
+      const feed = document.getElementById("feed");
+      feed.innerHTML = "";
+      for (const m of state.messages) {
+        if (m.kind === "sys") {
+          const el = document.createElement("div");
+          el.className = "sys";
+          el.textContent = m.text;
+          feed.appendChild(el);
+          continue;
+        }
+        const row = document.createElement("div");
+        row.className = `row ${m.kind === "me" ? "me" : ""} ${m.kind === "author" ? "author" : ""}`;
+
+        const av = document.createElement("div");
+        av.className = `avatar ${m.kind === "author" ? "author" : ""}`;
+        av.textContent = m.kind === "author" ? "" : (m.sender || "Я").slice(0, 1).toUpperCase();
+
+        const bubble = document.createElement("div");
+        bubble.className = "bubble";
+        if (m.kind === "char") {
+          const n = document.createElement("div");
+          n.className = "name";
+          n.textContent = m.sender;
+          bubble.appendChild(n);
+        }
+        bubble.appendChild(document.createTextNode(m.text));
+
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        meta.textContent = m.time || nowTime();
+        bubble.appendChild(meta);
+
+        row.appendChild(av);
+        row.appendChild(bubble);
+        feed.appendChild(row);
+      }
+      feed.scrollTop = feed.scrollHeight;
+      saveState();
+    }
+
+    async function callGemini(userText, forceNextEpisode) {
+      const prompt = [
+        "Ты движок хоррор-переписки в стиле ночного чата.",
+        "Пиши живо, разговорно, без пафоса и без вылизанного русского.",
+        "Внешность героев держи в секрете в castSecret и раскрывай по мелочам в репликах автора.",
+        "Верни ТОЛЬКО валидный JSON вида:",
+        '{"castSecret":"...","location":"corridor|basement","endEpisode":false,"items":[{"kind":"author|char","sender":"Имя","text":"..."}]}',
+        "Для автора kind всегда 'author' и без никнейма.",
+        forceNextEpisode ? "Заверши текущую сцену так, чтобы последняя реплика автора была 'Продолжение следует..'" : "",
+        `Эпизод: ${state.episode}, локация: ${state.location}, сообщение игрока: ${userText}`
+      ].filter(Boolean).join("\n");
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.model)}:generateContent?key=${encodeURIComponent(state.apiKey)}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: "application/json" }
+        })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+      return JSON.parse(raw);
+    }
+
+    function demoTurn(userText, forceNextEpisode) {
+      state.turn += 1;
+      if (forceNextEpisode || state.endedEpisode) {
+        return {
+          location: state.location,
+          endEpisode: true,
+          items: [
+            { kind: "author", text: "Свет в коридоре мигнул и погас прямо перед лестницей вниз. Продолжение следует.." }
+          ]
+        };
+      }
+      if (state.turn === 2) {
+        return {
+          location: "basement",
+          endEpisode: false,
+          items: [
+            { kind: "author", text: "Внизу пахнет мокрым бетоном. На ступеньке лежит чужой фонарь, всё ещё тёплый." },
+            { kind: "char", sender: "Макс", text: "ты чё написал «" + userText + "»? ладно, пошли глянем щиток" }
+          ]
+        };
+      }
+      if (state.turn >= 5) {
+        state.endedEpisode = true;
+        return {
+          location: state.location,
+          endEpisode: true,
+          items: [
+            { kind: "char", sender: "Катя", text: "стоп... у меня дверь за спиной захлопнулась" },
+            { kind: "author", text: "Шаги за перегородкой остановились ровно в метре от вас. Продолжение следует.." }
+          ]
+        };
+      }
+      return {
+        location: state.location,
+        endEpisode: false,
+        items: [
+          { kind: "char", sender: "Макс", text: "хз, мне ваще не нравится этот звук" },
+          { kind: "author", text: "Где-то в темноте тихо скрипнула решётка вентиляции." }
+        ]
+      };
+    }
+
+    document.getElementById("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("input");
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = "";
+
+      const cmd = text.toLowerCase();
+      if (cmd === "/next" || cmd === "/продолжить") {
+        if (state.endedEpisode) {
+          state.episode += 1;
+          state.turn = 0;
+          state.endedEpisode = false;
+          state.messages.push({ kind: "sys", text: `Эпизод ${state.episode}`, time: nowTime() });
+          state.messages.push({ kind: "author", text: "Связь снова поймала пакеты. В темноте кто-то дышит прямо в микрофон.", time: nowTime() });
+          render();
+          return;
+        }
+        state.messages.push({ kind: "me", text, time: nowTime() });
+        const pack = demoTurn(text, true);
+        for (const item of pack.items) state.messages.push({ ...item, time: nowTime() });
+        state.endedEpisode = true;
+        render();
+        return;
+      }
+
+      state.messages.push({ kind: "me", text, time: nowTime() });
+      render();
+
+      let payload;
+      if (state.apiKey) {
+        try {
+          payload = await callGemini(text, false);
+        } catch {
+          payload = demoTurn(text, false);
+        }
+      } else {
+        payload = demoTurn(text, false);
+      }
+
+      if (payload.castSecret) state.castSecret = payload.castSecret;
+      if (payload.location && LOCATIONS[payload.location] && payload.location !== state.location) {
+        moveLocation(payload.location);
+      }
+      for (const item of (payload.items || [])) {
+        state.messages.push({
+          kind: item.kind === "author" ? "author" : "char",
+          sender: item.sender || "Кто-то",
+          text: item.text || "...",
+          time: nowTime()
+        });
+      }
+      if (payload.endEpisode) state.endedEpisode = true;
+      render();
+    });
+
+    document.getElementById("openArchive").onclick = () => {
+      const box = document.getElementById("archiveList");
+      box.innerHTML = "";
+      if (!state.archive.length) {
+        box.innerHTML = '<div style="color:var(--muted);font-size:13px;">Пока пусто</div>';
+      } else {
+        state.archive.forEach((entry) => {
+          const d = document.createElement("div");
+          d.className = "archive-item";
+          d.textContent = entry.title;
+          d.onclick = () => {
+            state.messages = entry.messages;
+            document.getElementById("drawer").classList.remove("open");
+            render();
+          };
+          box.appendChild(d);
+        });
+      }
+      document.getElementById("drawer").classList.add("open");
+    };
+    document.getElementById("closeArchive").onclick = () => document.getElementById("drawer").classList.remove("open");
+
+    document.getElementById("openSettings").onclick = () => {
+      document.getElementById("apiKeyInput").value = state.apiKey || "";
+      document.getElementById("modelInput").value = state.model || "gemini-3-flash-preview";
+      document.getElementById("settingsModal").classList.add("open");
+    };
+    document.getElementById("closeSettings").onclick = () => document.getElementById("settingsModal").classList.remove("open");
+    document.getElementById("saveSettings").onclick = () => {
+      state.apiKey = document.getElementById("apiKeyInput").value.trim();
+      state.model = document.getElementById("modelInput").value.trim() || "gemini-3-flash-preview";
+      saveState();
+      document.getElementById("settingsModal").classList.remove("open");
+    };
+    document.getElementById("exportSave").onclick = () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "horror-quest-save.json";
+      a.click();
+    };
+    document.getElementById("resetSave").onclick = () => {
+      localStorage.removeItem(STORAGE_KEY);
+      state = defaultState();
+      document.getElementById("settingsModal").classList.remove("open");
+      render();
+    };
+
+    render();
+  </script>
+</body>
+</html>
