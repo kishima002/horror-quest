@@ -104,22 +104,26 @@
     }
     .row.me { align-self: flex-end; flex-direction: row-reverse; }
     .avatar {
-      width: 32px; height: 32px;
+      width: 34px; height: 34px;
       border-radius: 999px;
       display: grid;
       place-items: center;
-      font-size: 12px;
-      font-weight: 700;
+      overflow: hidden;
       flex-shrink: 0;
       border: 1px solid rgba(255,255,255,0.12);
       background: #1f2433;
-      color: #dce2f2;
+    }
+    .avatar img, .avatar svg {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
     }
     .avatar.author {
       background: #000000;
       border-color: rgba(255,255,255,0.18);
-      color: transparent;
     }
+    .avatar.author > * { display: none; }
     .bubble {
       background: var(--bubble);
       border: 1px solid var(--border);
@@ -161,6 +165,20 @@
       0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
       40% { opacity: 1; transform: translateY(-2px); }
     }
+    .queue-bar {
+      position: relative;
+      z-index: 2;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 12px;
+      font-size: 12px;
+      color: var(--muted);
+      background: rgba(17, 19, 27, 0.96);
+      border-top: 1px solid var(--border);
+    }
+    .queue-bar.active { display: flex; }
     .composer {
       position: relative;
       z-index: 2;
@@ -170,7 +188,7 @@
       background: rgba(17, 19, 27, 0.96);
       border-top: 1px solid var(--border);
     }
-    input {
+    input, select {
       width: 100%;
       background: #0d0f16;
       color: var(--text);
@@ -213,7 +231,8 @@
       gap: 10px;
     }
     .modal-panel {
-      width: min(440px, 100%);
+      width: min(460px, 100%);
+      max-height: 90dvh;
       border: 1px solid var(--border);
       border-radius: 16px;
     }
@@ -226,7 +245,7 @@
       font-size: 13px;
     }
     .btn {
-      padding: 10px 12px;
+      padding: 9px 12px;
       border-radius: 10px;
       border: 1px solid var(--border);
       background: rgba(255,255,255,0.06);
@@ -236,6 +255,17 @@
     }
     .btn.primary { background: var(--accent); border-color: transparent; }
     .row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .hr { height: 1px; background: var(--border); margin: 4px 0; }
+    .avatar-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.02);
+    }
+    .avatar-preview { width: 46px; height: 46px; }
   </style>
 </head>
 <body>
@@ -245,7 +275,7 @@
       <div class="head-left">
         <button class="icon-btn" id="openArchive" title="Архив">☰</button>
         <div class="title-wrap">
-          <div class="title" id="locTitle">Корпус №4 • Коридор 69</div>
+          <div class="title" id="locTitle">Корпус №4 • Коридор</div>
           <div class="sub" id="epMeta">Эпизод 1 • /next для новой части</div>
         </div>
       </div>
@@ -253,6 +283,11 @@
     </header>
 
     <main class="feed" id="feed"></main>
+
+    <div class="queue-bar" id="queueBar">
+      <span id="queueLabel">Тапни по чату для следующей реплики</span>
+      <button class="btn" id="skipQueueBtn" type="button">Показать всё</button>
+    </div>
 
     <form class="composer" id="form">
       <input id="input" autocomplete="off" placeholder="Напиши или /next..." />
@@ -277,17 +312,36 @@
       <input id="apiKeyInput" type="password" placeholder="AIza..." />
       <label style="font-size:12px;color:var(--muted);">Модель</label>
       <input id="modelInput" value="gemini-3-flash-preview" />
+
+      <div class="hr"></div>
+      <strong>Аватарки персонажей</strong>
+      <div class="avatar-box">
+        <div class="avatar avatar-preview" id="avatarPreview"></div>
+        <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+          <select id="avatarCharSelect"></select>
+          <input id="avatarCustomName" placeholder="Или своё имя персонажа..." />
+        </div>
+      </div>
       <div class="row-actions">
-        <button class="btn primary" id="saveSettings">Сохранить</button>
-        <button class="btn" id="exportSave">Экспорт сейва</button>
-        <button class="btn" id="resetSave">Сброс</button>
-        <button class="btn" id="closeSettings">Закрыть</button>
+        <label class="btn" style="cursor:pointer;">
+          Загрузить картинку
+          <input id="avatarFileInput" type="file" accept="image/*" hidden />
+        </label>
+        <button class="btn" id="clearAvatarBtn" type="button">Сбросить арт</button>
+      </div>
+
+      <div class="hr"></div>
+      <div class="row-actions">
+        <button class="btn primary" id="saveSettings" type="button">Сохранить</button>
+        <button class="btn" id="exportSave" type="button">Экспорт сейва</button>
+        <button class="btn" id="resetSave" type="button">Сброс</button>
+        <button class="btn" id="closeSettings" type="button">Закрыть</button>
       </div>
     </div>
   </div>
 
   <script>
-    const STORAGE_KEY = "horror_quest_v2_state";
+    const STORAGE_KEY = "horror_quest_v3_state";
     const LOCATIONS = {
       corridor: {
         title: "Корпус №4 • Коридор",
@@ -307,6 +361,7 @@
       apiKey: "",
       model: "gemini-3-flash-preview",
       castSecret: "",
+      avatars: {},
       messages: [
         { kind: "sys", text: "Связь нестабильна • локальный тред", time: nowTime() },
         { kind: "author", text: "Второй этаж тонет в сырости. Где-то выше тихо щёлкает замок, но никто не признаётся, кто пошёл проверять.", time: nowTime() },
@@ -317,10 +372,9 @@
 
     let state = loadState();
     let busy = false;
-
-    function sleep(ms) {
-      return new Promise((r) => setTimeout(r, ms));
-    }
+    let pendingQueue = [];
+    let tapResolve = null;
+    let skipAllFlag = false;
 
     function nowTime() {
       const d = new Date();
@@ -340,17 +394,81 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     }
 
+    function hashStr(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    function makeAutoAvatarSvg(name) {
+      const h = hashStr(name || "?");
+      const hues = [345, 210, 165, 265, 25, 195];
+      const hue = hues[h % hues.length];
+      const bg1 = `hsl(${hue}, 26%, 16%)`;
+      const bg2 = `hsl(${(hue + 35) % 360}, 32%, 9%)`;
+      const accent = `hsl(${hue}, 65%, 58%)`;
+      const shoulderY = 44 + (h % 8);
+      const headR = 11 + (h % 3);
+      const tilt = ((h % 7) - 3) * 1.4;
+      const letter = (name || "?").slice(0, 1).toUpperCase();
+      return `
+        <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="g${h}" cx="35%" cy="25%" r="75%">
+              <stop offset="0%" stop-color="${bg1}"/>
+              <stop offset="100%" stop-color="${bg2}"/>
+            </radialGradient>
+          </defs>
+          <rect width="64" height="64" fill="url(#g${h})"/>
+          <g transform="rotate(${tilt} 32 32)">
+            <ellipse cx="32" cy="${shoulderY + 14}" rx="20" ry="14" fill="#0b0d13" stroke="${accent}" stroke-opacity="0.35" stroke-width="1.5"/>
+            <circle cx="32" cy="25" r="${headR}" fill="#0b0d13" stroke="${accent}" stroke-opacity="0.55" stroke-width="1.5"/>
+          </g>
+          <text x="53" y="57" text-anchor="end" fill="#e7eaf0" fill-opacity="0.72" font-size="12" font-family="sans-serif" font-weight="700">${letter}</text>
+        </svg>
+      `;
+    }
+
+    function fillAvatarEl(el, kind, sender) {
+      el.className = `avatar ${kind === "author" ? "author" : ""}`;
+      el.innerHTML = "";
+      if (kind === "author") return;
+      const key = kind === "me" ? "Я" : (sender || "Кто-то");
+      const custom = state.avatars?.[key];
+      if (custom) {
+        const img = document.createElement("img");
+        img.src = custom;
+        img.alt = key;
+        el.appendChild(img);
+      } else {
+        el.innerHTML = makeAutoAvatarSvg(key);
+      }
+    }
+
     function setBusy(val) {
       busy = val;
       document.getElementById("input").disabled = val;
       document.getElementById("sendBtn").disabled = val;
     }
 
-    function updateHeader() {
+    function updateHeader(remaining = 0) {
       const loc = LOCATIONS[state.location] || LOCATIONS.corridor;
       document.getElementById("locTitle").textContent = loc.title;
-      document.getElementById("epMeta").textContent = `Эпизод ${state.episode} • ход ${state.turn} • /next`;
+      const base = `Эпизод ${state.episode} • ход ${state.turn} • /next`;
+      document.getElementById("epMeta").textContent = remaining > 0 ? `${base} • тапни (${remaining})` : base;
       document.getElementById("sceneBg").style.backgroundImage = `url("${loc.bg}")`;
+
+      const bar = document.getElementById("queueBar");
+      const label = document.getElementById("queueLabel");
+      if (remaining > 0) {
+        bar.classList.add("active");
+        label.textContent = `Тапни по чату для следующей реплики (осталось ${remaining})`;
+      } else {
+        bar.classList.remove("active");
+      }
     }
 
     function createMessageElement(m) {
@@ -364,8 +482,7 @@
       row.className = `row ${m.kind === "me" ? "me" : ""} ${m.kind === "author" ? "author" : ""}`;
 
       const av = document.createElement("div");
-      av.className = `avatar ${m.kind === "author" ? "author" : ""}`;
-      av.textContent = m.kind === "author" ? "" : (m.sender || "Я").slice(0, 1).toUpperCase();
+      fillAvatarEl(av, m.kind, m.sender);
 
       const bubble = document.createElement("div");
       bubble.className = "bubble";
@@ -388,14 +505,14 @@
     }
 
     function showTyping(item) {
+      hideTyping();
       const feed = document.getElementById("feed");
       const row = document.createElement("div");
       row.className = `row ${item.kind === "author" ? "author" : ""}`;
       row.id = "typingRow";
 
       const av = document.createElement("div");
-      av.className = `avatar ${item.kind === "author" ? "author" : ""}`;
-      av.textContent = item.kind === "author" ? "" : (item.sender || "?").slice(0, 1).toUpperCase();
+      fillAvatarEl(av, item.kind, item.sender);
 
       const bubble = document.createElement("div");
       bubble.className = "bubble";
@@ -426,7 +543,7 @@
     }
 
     function renderAll() {
-      updateHeader();
+      updateHeader(pendingQueue.length);
       const feed = document.getElementById("feed");
       feed.innerHTML = "";
       for (const m of state.messages) {
@@ -436,21 +553,59 @@
       saveState();
     }
 
-    async function playIncomingItems(items) {
-      for (const raw of (items || [])) {
-        const item = {
-          kind: raw.kind === "author" ? "author" : "char",
-          sender: raw.sender || "Кто-то",
-          text: raw.text || "...",
-          time: nowTime()
-        };
-        showTyping(item);
-        const delay = Math.min(1900, Math.max(650, item.text.length * 24));
-        await sleep(delay);
-        hideTyping();
-        appendMessage(item);
-        await sleep(220);
+    function waitForFeedTap() {
+      if (skipAllFlag) return Promise.resolve();
+      return new Promise((resolve) => {
+        tapResolve = resolve;
+      });
+    }
+
+    document.getElementById("feed").addEventListener("click", (e) => {
+      if (e.target.closest("button, a, input")) return;
+      if (window.getSelection && String(window.getSelection()).trim()) return;
+      if (tapResolve) {
+        const fn = tapResolve;
+        tapResolve = null;
+        fn();
       }
+    });
+
+    document.getElementById("skipQueueBtn").addEventListener("click", () => {
+      skipAllFlag = true;
+      if (tapResolve) {
+        const fn = tapResolve;
+        tapResolve = null;
+        fn();
+      }
+    });
+
+    async function playIncomingItems(items) {
+      pendingQueue = (items || []).map((raw) => ({
+        kind: raw.kind === "author" ? "author" : "char",
+        sender: raw.sender || "Кто-то",
+        text: raw.text || "...",
+        time: nowTime()
+      }));
+      skipAllFlag = false;
+
+      for (let i = 0; i < pendingQueue.length; i++) {
+        const item = pendingQueue[i];
+        const remainingAfter = pendingQueue.length - i - 1;
+        updateHeader(remainingAfter);
+
+        if (i > 0 && !skipAllFlag) {
+          showTyping(item);
+          await waitForFeedTap();
+          hideTyping();
+        }
+
+        item.time = nowTime();
+        appendMessage(item);
+      }
+
+      pendingQueue = [];
+      skipAllFlag = false;
+      updateHeader(0);
     }
 
     function moveLocation(nextLoc) {
@@ -552,7 +707,7 @@
             state.episode += 1;
             state.turn = 0;
             state.endedEpisode = false;
-            updateHeader();
+            updateHeader(0);
             appendMessage({ kind: "sys", text: `Эпизод ${state.episode}`, time: nowTime() });
             await playIncomingItems([
               { kind: "author", text: "Связь снова поймала пакеты. В темноте кто-то дышит прямо в микрофон." }
@@ -563,7 +718,7 @@
           const pack = demoTurn(text, true);
           await playIncomingItems(pack.items);
           state.endedEpisode = true;
-          updateHeader();
+          updateHeader(0);
           saveState();
           return;
         }
@@ -589,13 +744,61 @@
         }
         await playIncomingItems(payload.items || []);
         if (payload.endEpisode) state.endedEpisode = true;
-        updateHeader();
+        updateHeader(0);
         saveState();
       } finally {
+        tapResolve = null;
+        pendingQueue = [];
+        skipAllFlag = false;
+        hideTyping();
+        updateHeader(0);
         setBusy(false);
         document.getElementById("input").focus();
       }
     });
+
+    function getKnownCharacters() {
+      const set = new Set(["Я", "Катя", "Макс", "Витек", "Лена", ...Object.keys(state.avatars || {})]);
+      for (const m of state.messages) {
+        if (m.kind === "char" && m.sender) set.add(m.sender);
+      }
+      return [...set];
+    }
+
+    function activeAvatarName() {
+      const custom = document.getElementById("avatarCustomName").value.trim();
+      return custom || document.getElementById("avatarCharSelect").value || "Катя";
+    }
+
+    function refreshAvatarPreview() {
+      const name = activeAvatarName();
+      fillAvatarEl(document.getElementById("avatarPreview"), name === "Я" ? "me" : "char", name);
+    }
+
+    function compressImageFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const size = 160;
+            const canvas = document.createElement("canvas");
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext("2d");
+            const scale = Math.max(size / img.width, size / img.height);
+            const w = img.width * scale;
+            const h = img.height * scale;
+            ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+            resolve(canvas.toDataURL("image/jpeg", 0.78));
+          };
+          img.onerror = reject;
+          img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
 
     document.getElementById("openArchive").onclick = () => {
       const box = document.getElementById("archiveList");
@@ -622,8 +825,40 @@
     document.getElementById("openSettings").onclick = () => {
       document.getElementById("apiKeyInput").value = state.apiKey || "";
       document.getElementById("modelInput").value = state.model || "gemini-3-flash-preview";
+      const sel = document.getElementById("avatarCharSelect");
+      sel.innerHTML = "";
+      for (const name of getKnownCharacters()) {
+        const opt = document.createElement("option");
+        opt.value = name;
+        opt.textContent = state.avatars?.[name] ? `${name} (своя)` : name;
+        sel.appendChild(opt);
+      }
+      document.getElementById("avatarCustomName").value = "";
+      refreshAvatarPreview();
       document.getElementById("settingsModal").classList.add("open");
     };
+    document.getElementById("avatarCharSelect").onchange = refreshAvatarPreview;
+    document.getElementById("avatarCustomName").oninput = refreshAvatarPreview;
+
+    document.getElementById("avatarFileInput").onchange = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const name = activeAvatarName();
+      state.avatars[name] = await compressImageFile(file);
+      saveState();
+      refreshAvatarPreview();
+      renderAll();
+      e.target.value = "";
+    };
+
+    document.getElementById("clearAvatarBtn").onclick = () => {
+      const name = activeAvatarName();
+      delete state.avatars[name];
+      saveState();
+      refreshAvatarPreview();
+      renderAll();
+    };
+
     document.getElementById("closeSettings").onclick = () => document.getElementById("settingsModal").classList.remove("open");
     document.getElementById("saveSettings").onclick = () => {
       state.apiKey = document.getElementById("apiKeyInput").value.trim();
