@@ -83,6 +83,7 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
+      scroll-behavior: smooth;
     }
     .sys {
       align-self: center;
@@ -92,8 +93,15 @@
       padding: 5px 10px;
       border-radius: 999px;
       text-align: center;
+      animation: popIn 0.24s ease-out both;
     }
-    .row { display: flex; align-items: flex-end; gap: 8px; max-width: 88%; }
+    .row {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      max-width: 88%;
+      animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
     .row.me { align-self: flex-end; flex-direction: row-reverse; }
     .avatar {
       width: 32px; height: 32px;
@@ -131,6 +139,28 @@
     }
     .name { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
     .meta { font-size: 10px; color: var(--muted); margin-top: 4px; text-align: right; }
+    .typing-dots {
+      display: inline-flex;
+      gap: 4px;
+      align-items: center;
+      height: 16px;
+    }
+    .typing-dots span {
+      width: 5px; height: 5px;
+      border-radius: 999px;
+      background: var(--muted);
+      animation: blink 1.1s infinite ease-in-out;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: 0.18s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.36s; }
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes blink {
+      0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+      40% { opacity: 1; transform: translateY(-2px); }
+    }
     .composer {
       position: relative;
       z-index: 2;
@@ -140,7 +170,7 @@
       background: rgba(17, 19, 27, 0.96);
       border-top: 1px solid var(--border);
     }
-    input, textarea {
+    input {
       width: 100%;
       background: #0d0f16;
       color: var(--text);
@@ -160,6 +190,7 @@
       cursor: pointer;
       flex-shrink: 0;
     }
+    .send:disabled, input:disabled { opacity: 0.55; }
     .drawer, .modal {
       position: fixed;
       inset: 0;
@@ -225,7 +256,7 @@
 
     <form class="composer" id="form">
       <input id="input" autocomplete="off" placeholder="Напиши или /next..." />
-      <button class="send" type="submit">➤</button>
+      <button class="send" id="sendBtn" type="submit">➤</button>
     </form>
   </div>
 
@@ -285,6 +316,11 @@
     });
 
     let state = loadState();
+    let busy = false;
+
+    function sleep(ms) {
+      return new Promise((r) => setTimeout(r, ms));
+    }
 
     function nowTime() {
       const d = new Date();
@@ -304,6 +340,119 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     }
 
+    function setBusy(val) {
+      busy = val;
+      document.getElementById("input").disabled = val;
+      document.getElementById("sendBtn").disabled = val;
+    }
+
+    function updateHeader() {
+      const loc = LOCATIONS[state.location] || LOCATIONS.corridor;
+      document.getElementById("locTitle").textContent = loc.title;
+      document.getElementById("epMeta").textContent = `Эпизод ${state.episode} • ход ${state.turn} • /next`;
+      document.getElementById("sceneBg").style.backgroundImage = `url("${loc.bg}")`;
+    }
+
+    function createMessageElement(m) {
+      if (m.kind === "sys") {
+        const el = document.createElement("div");
+        el.className = "sys";
+        el.textContent = m.text;
+        return el;
+      }
+      const row = document.createElement("div");
+      row.className = `row ${m.kind === "me" ? "me" : ""} ${m.kind === "author" ? "author" : ""}`;
+
+      const av = document.createElement("div");
+      av.className = `avatar ${m.kind === "author" ? "author" : ""}`;
+      av.textContent = m.kind === "author" ? "" : (m.sender || "Я").slice(0, 1).toUpperCase();
+
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+      if (m.kind === "char") {
+        const n = document.createElement("div");
+        n.className = "name";
+        n.textContent = m.sender;
+        bubble.appendChild(n);
+      }
+      bubble.appendChild(document.createTextNode(m.text));
+
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      meta.textContent = m.time || nowTime();
+      bubble.appendChild(meta);
+
+      row.appendChild(av);
+      row.appendChild(bubble);
+      return row;
+    }
+
+    function showTyping(item) {
+      const feed = document.getElementById("feed");
+      const row = document.createElement("div");
+      row.className = `row ${item.kind === "author" ? "author" : ""}`;
+      row.id = "typingRow";
+
+      const av = document.createElement("div");
+      av.className = `avatar ${item.kind === "author" ? "author" : ""}`;
+      av.textContent = item.kind === "author" ? "" : (item.sender || "?").slice(0, 1).toUpperCase();
+
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+      if (item.kind === "char" && item.sender) {
+        const n = document.createElement("div");
+        n.className = "name";
+        n.textContent = item.sender;
+        bubble.appendChild(n);
+      }
+      bubble.innerHTML += '<div class="typing-dots"><span></span><span></span><span></span></div>';
+
+      row.appendChild(av);
+      row.appendChild(bubble);
+      feed.appendChild(row);
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    function hideTyping() {
+      document.getElementById("typingRow")?.remove();
+    }
+
+    function appendMessage(m, persist = true) {
+      state.messages.push(m);
+      const feed = document.getElementById("feed");
+      feed.appendChild(createMessageElement(m));
+      feed.scrollTop = feed.scrollHeight;
+      if (persist) saveState();
+    }
+
+    function renderAll() {
+      updateHeader();
+      const feed = document.getElementById("feed");
+      feed.innerHTML = "";
+      for (const m of state.messages) {
+        feed.appendChild(createMessageElement(m));
+      }
+      feed.scrollTop = feed.scrollHeight;
+      saveState();
+    }
+
+    async function playIncomingItems(items) {
+      for (const raw of (items || [])) {
+        const item = {
+          kind: raw.kind === "author" ? "author" : "char",
+          sender: raw.sender || "Кто-то",
+          text: raw.text || "...",
+          time: nowTime()
+        };
+        showTyping(item);
+        const delay = Math.min(1900, Math.max(650, item.text.length * 24));
+        await sleep(delay);
+        hideTyping();
+        appendMessage(item);
+        await sleep(220);
+      }
+    }
+
     function moveLocation(nextLoc) {
       if (state.location === nextLoc) return;
       state.archive.unshift({
@@ -315,52 +464,7 @@
       state.messages = [
         { kind: "sys", text: `Новая локация: ${LOCATIONS[nextLoc].title}`, time: nowTime() }
       ];
-    }
-
-    function render() {
-      const loc = LOCATIONS[state.location] || LOCATIONS.corridor;
-      document.getElementById("locTitle").textContent = loc.title;
-      document.getElementById("epMeta").textContent = `Эпизод ${state.episode} • ход ${state.turn} • /next`;
-      document.getElementById("sceneBg").style.backgroundImage = `url("${loc.bg}")`;
-
-      const feed = document.getElementById("feed");
-      feed.innerHTML = "";
-      for (const m of state.messages) {
-        if (m.kind === "sys") {
-          const el = document.createElement("div");
-          el.className = "sys";
-          el.textContent = m.text;
-          feed.appendChild(el);
-          continue;
-        }
-        const row = document.createElement("div");
-        row.className = `row ${m.kind === "me" ? "me" : ""} ${m.kind === "author" ? "author" : ""}`;
-
-        const av = document.createElement("div");
-        av.className = `avatar ${m.kind === "author" ? "author" : ""}`;
-        av.textContent = m.kind === "author" ? "" : (m.sender || "Я").slice(0, 1).toUpperCase();
-
-        const bubble = document.createElement("div");
-        bubble.className = "bubble";
-        if (m.kind === "char") {
-          const n = document.createElement("div");
-          n.className = "name";
-          n.textContent = m.sender;
-          bubble.appendChild(n);
-        }
-        bubble.appendChild(document.createTextNode(m.text));
-
-        const meta = document.createElement("div");
-        meta.className = "meta";
-        meta.textContent = m.time || nowTime();
-        bubble.appendChild(meta);
-
-        row.appendChild(av);
-        row.appendChild(bubble);
-        feed.appendChild(row);
-      }
-      feed.scrollTop = feed.scrollHeight;
-      saveState();
+      renderAll();
     }
 
     async function callGemini(userText, forceNextEpisode) {
@@ -434,58 +538,63 @@
 
     document.getElementById("form").addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (busy) return;
       const input = document.getElementById("input");
       const text = input.value.trim();
       if (!text) return;
       input.value = "";
+      setBusy(true);
 
-      const cmd = text.toLowerCase();
-      if (cmd === "/next" || cmd === "/продолжить") {
-        if (state.endedEpisode) {
-          state.episode += 1;
-          state.turn = 0;
-          state.endedEpisode = false;
-          state.messages.push({ kind: "sys", text: `Эпизод ${state.episode}`, time: nowTime() });
-          state.messages.push({ kind: "author", text: "Связь снова поймала пакеты. В темноте кто-то дышит прямо в микрофон.", time: nowTime() });
-          render();
+      try {
+        const cmd = text.toLowerCase();
+        if (cmd === "/next" || cmd === "/продолжить") {
+          if (state.endedEpisode) {
+            state.episode += 1;
+            state.turn = 0;
+            state.endedEpisode = false;
+            updateHeader();
+            appendMessage({ kind: "sys", text: `Эпизод ${state.episode}`, time: nowTime() });
+            await playIncomingItems([
+              { kind: "author", text: "Связь снова поймала пакеты. В темноте кто-то дышит прямо в микрофон." }
+            ]);
+            return;
+          }
+          appendMessage({ kind: "me", text, time: nowTime() });
+          const pack = demoTurn(text, true);
+          await playIncomingItems(pack.items);
+          state.endedEpisode = true;
+          updateHeader();
+          saveState();
           return;
         }
-        state.messages.push({ kind: "me", text, time: nowTime() });
-        const pack = demoTurn(text, true);
-        for (const item of pack.items) state.messages.push({ ...item, time: nowTime() });
-        state.endedEpisode = true;
-        render();
-        return;
-      }
 
-      state.messages.push({ kind: "me", text, time: nowTime() });
-      render();
+        appendMessage({ kind: "me", text, time: nowTime() });
 
-      let payload;
-      if (state.apiKey) {
-        try {
-          payload = await callGemini(text, false);
-        } catch {
+        let payload;
+        if (state.apiKey) {
+          showTyping({ kind: "author", text: "" });
+          try {
+            payload = await callGemini(text, false);
+          } catch {
+            payload = demoTurn(text, false);
+          }
+          hideTyping();
+        } else {
           payload = demoTurn(text, false);
         }
-      } else {
-        payload = demoTurn(text, false);
-      }
 
-      if (payload.castSecret) state.castSecret = payload.castSecret;
-      if (payload.location && LOCATIONS[payload.location] && payload.location !== state.location) {
-        moveLocation(payload.location);
+        if (payload.castSecret) state.castSecret = payload.castSecret;
+        if (payload.location && LOCATIONS[payload.location] && payload.location !== state.location) {
+          moveLocation(payload.location);
+        }
+        await playIncomingItems(payload.items || []);
+        if (payload.endEpisode) state.endedEpisode = true;
+        updateHeader();
+        saveState();
+      } finally {
+        setBusy(false);
+        document.getElementById("input").focus();
       }
-      for (const item of (payload.items || [])) {
-        state.messages.push({
-          kind: item.kind === "author" ? "author" : "char",
-          sender: item.sender || "Кто-то",
-          text: item.text || "...",
-          time: nowTime()
-        });
-      }
-      if (payload.endEpisode) state.endedEpisode = true;
-      render();
     });
 
     document.getElementById("openArchive").onclick = () => {
@@ -501,7 +610,7 @@
           d.onclick = () => {
             state.messages = entry.messages;
             document.getElementById("drawer").classList.remove("open");
-            render();
+            renderAll();
           };
           box.appendChild(d);
         });
@@ -533,10 +642,10 @@
       localStorage.removeItem(STORAGE_KEY);
       state = defaultState();
       document.getElementById("settingsModal").classList.remove("open");
-      render();
+      renderAll();
     };
 
-    render();
+    renderAll();
   </script>
 </body>
 </html>
